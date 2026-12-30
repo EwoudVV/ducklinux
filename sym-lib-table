@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "ducklinux")(type "KiCad")(uri "${KIPRJMOD}/ducklinux.kicad_sym")(options "")(descr ""))
+)
