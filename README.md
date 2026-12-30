@@ -1,16 +1,21 @@
 # ducklinux
 
-a 3.6 x 3.0 mm pcb that runs linux!!
+I got challenged to design the smallest board that can boot linux, and these two are mine.
 
-![front](images/front.png)
+| with flash | no flash |
+| --- | --- |
+| ![front](images/front.png) | ![no flash front](images/noflash-front.png) |
+| ![back](images/back.png) | ![no flash back](images/noflash-back.png) |
+| 3.6 x 3.0 mm | 3.4 x 2.2 mm |
+| linux is stored on the board | linux is sent over serial every time it turns on |
+| about 4.5 minutes to boot | 1.5 minutes to send, 4.5 to boot |
+| `ducklinux.kicad_pro` | `noflash/ducklinux-noflash.kicad_pro` |
 
-![back](images/back.png)
-
-I got challenged to design the smallest board that can boot linux, and this one is mine.
+these times are from the simulator
 
 ## Status:
 
-the board is done but not ordered yet. the firmware boots linux in a simulator, i haven't tested it on the actual chip. im going to buy the breadboard parts to try that first
+the boards are done but not ordered yet. the firmware boots linux in a simulator, i haven't tested it on the actual chip. im going to buy the breadboard parts to try that first
 
 ## how it works
 
@@ -34,9 +39,16 @@ you get a busybox shell as root over serial. the normal login needs more than 8 
 | C3 | 1 uF 0201 | |
 | R1 | 10k 0201, pull-up on the RAM's chip select | |
 
+the no flash version doesn't have U3 and C4
+
 ## pcb
 
-4 layers, 0.8 mm thick, parts on both sides. tracks are 0.1 mm and vias are 0.2 mm with a 0.1 mm hole. JLC can make this, but some vias are in pads so it needs filled and capped vias, and ENIG. their minimum board size is 3 x 3 mm
+both are 4 layers, 0.8 mm thick, with parts on both sides. tracks are 0.1 mm and vias are 0.2 mm with a 0.1 mm hole. JLC can make this, but some vias are in pads so it needs filled and capped vias, and ENIG. their minimum board size is 3 x 3 mm, so the no flash version needs a panel
+
+| | with flash | no flash |
+| --- | --- | --- |
+| front | ![front routing](images/routing-front.png) | ![no flash front routing](images/noflash-routing-front.png) |
+| back | ![back routing](images/routing-back.png) | ![no flash back routing](images/noflash-routing-back.png) |
 
 there are no connectors, only 4 pads:
 
@@ -49,35 +61,9 @@ there are no connectors, only 4 pads:
 
 J3 and J4 are SWD for the first 3 seconds after power on. after that the firmware switches them to serial, 115200 baud
 
-front:
-
-![front routing](images/routing-front.png)
-
-back:
-
-![back routing](images/routing-back.png)
+this is the schematic with flash. in the no flash version the RAM's chip select is on PC15 instead of PC14
 
 ![schematic](images/schematic.png)
-
-## no flash version
-
-there's a second board in `noflash/` without the flash chip. it's 3.4 x 2.2 mm, with the RAM chip on the front and everything else on the back
-
-![no flash front](images/noflash-front.png)
-
-![no flash back](images/noflash-back.png)
-
-linux has to be sent over serial every time it turns on. in the simulator that takes about 1.5 minutes, and then a bit over 4 minutes to boot
-
-the parts are the same, without U3 and C4. the RAM's chip select is on PC15 instead of PC14. it's smaller than JLC's 3 x 3 mm minimum, so it needs a panel
-
-front:
-
-![no flash front routing](images/noflash-routing-front.png)
-
-back:
-
-![no flash back routing](images/noflash-routing-back.png)
 
 ## breadboard
 

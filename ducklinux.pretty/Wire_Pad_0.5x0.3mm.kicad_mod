@@ -4,9 +4,71 @@
 	(generator_version "10.0")
 	(layer "F.Cu")
 	(descr "pad for a wire")
+	(property "Reference" "REF**"
+		(at 0 -0.78 0)
+		(layer "F.SilkS")
+		(hide yes)
+		(uuid "0d2ade04-fbf4-4093-aa0c-13d59a151b3c")
+		(effects
+			(font
+				(size 0.5 0.5)
+				(thickness 0.08)
+			)
+		)
+	)
+	(property "Value" "Wire_Pad_0.5x0.3mm"
+		(at 0 0.78 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "5292be4b-53f1-460c-aa2a-922079d1a51b")
+		(effects
+			(font
+				(size 0.5 0.5)
+				(thickness 0.08)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "46993653-18df-4498-963d-f997a3fe43e3")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "a4091fb6-15df-4774-81b9-f10eeb83f6b7")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
 	(attr smd exclude_from_pos_files exclude_from_bom)
-	(property "Reference" "REF**" (at 0 -0.780 0) (layer "F.SilkS") (hide yes) (uuid "94b5781c-e3e2-5311-acb0-5ca39bcc8136") (effects (font (size 0.5 0.5) (thickness 0.08))))
-	(property "Value" "Wire_Pad_0.5x0.3mm" (at 0 0.780 0) (layer "F.Fab") (hide yes) (uuid "d2d3f465-89fa-5f0c-a13c-fdb02b265fd4") (effects (font (size 0.5 0.5) (thickness 0.08))))
-	(fp_rect (start -0.280 -0.180) (end 0.280 0.180) (stroke (width 0.01) (type solid)) (fill no) (layer "F.CrtYd") (uuid "4e401572-b98e-52c5-b576-d5d7159a370f"))
-	(pad "1" smd roundrect (at 0.000000 0.000000) (size 0.5 0.3) (layers "F.Cu" "F.Mask") (roundrect_rratio 0.2) (uuid "f9601ea9-7fe4-5b92-a61a-7014fb1fde05"))
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_rect
+		(start -0.28 -0.18)
+		(end 0.28 0.18)
+		(stroke
+			(width 0.01)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "2969095d-63d9-4da8-bc31-72a88b8f1464")
+	)
+	(pad "1" smd roundrect
+		(at 0 0)
+		(size 0.5 0.3)
+		(layers "F.Cu" "F.Mask")
+		(roundrect_rratio 0.2)
+		(uuid "eed34831-bf97-4828-80d4-33ce6fd1152e")
+	)
+	(embedded_fonts no)
 )
