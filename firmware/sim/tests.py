@@ -2,9 +2,9 @@
 import subprocess,sys,os,time,threading,select,termios,tty,re
 os.chdir(os.path.dirname(os.path.abspath(__file__))+'/..'); T=time.time
 class Sim:
-    def __init__(s,name,img,opts=()):
+    def __init__(s,name,img,opts=(),fw='ducklinux'):
         s.flash=f'build/t_{name}.flash'; open(s.flash,'wb').write(img)
-        s.p=subprocess.Popen(['build/sim','-p',*sum((['-s',o] for o in opts),[]),'build/ducklinux.bin',s.flash],stderr=subprocess.PIPE); s.err=b''
+        s.p=subprocess.Popen(['build/sim','-p',*sum((['-s',o] for o in opts),[]),f'build/{fw}.bin',s.flash],stderr=subprocess.PIPE); s.err=b''
         s.port=s.p.stderr.readline().split()[1].decode(); threading.Thread(target=s.drain,daemon=True).start(); s.fd=None; s.log=b''
     def drain(s):
         while (d:=s.p.stderr.read1(4096)): s.err+=d
@@ -64,5 +64,20 @@ def typing():
     for ch in b'uname': x=s.chip(); s.say(bytes([ch])); a&=s.until(bytes([ch]),15); t.append(s.chip()-x)
     x=s.chip(); s.say(b'\n'); a&=s.until(b'~ # ',30); e=s.chip()-x
     check('typing latency',a,s,' '.join('%.2f'%v for v in t)+', then %.2f to run uname'%e)
-todo=sys.argv[1:] or ['noflash','ramdead','damaged','swd','restart','cut','blank_load_boot','noise','badpage','garbage','ramslow','paste','bigpaste','typing']
+# the no flash version
+def Nf(name,*o): return Sim(name,BLANK,('noflashboard',)+o,'ducklinux-noflash')
+def nf_boot():
+    s=Nf('nf_boot'); a=s.until(b'LOADER to ram',10); x=s.chip(); r=loader(s,100); y=s.chip(); b='checksum ok' in r.stdout and s.until(b'~ # ',75); z=s.chip(); s.say(b'uname -m\n'); c=s.until(b'riscv32',20)
+    s.say(b'\x1c'); d=s.until(b'LOADER to ram',20); check('no flash version: load.py, boot, reboot',a and b and c and d,s,f'{y-x:.0f} s to send, {z-y:.0f} s to boot '+r.stderr[-200:])
+def nf_noise(): s=Nf('nf_noise','noise'); r=loader(s,120); check('no flash version: serial errors','checksum ok' in r.stdout and s.until(b'Linux version',60),s,(r.stdout+r.stderr).strip()[-60:])
+def nf_ramslow(): s=Nf('nf_ramslow','ramslow'); a=s.until(b'trying 12 MHz',15); r=loader(s,100); check('no flash version: ram only works at 12 MHz',a and s.until(b'Linux version',100),s,r.stderr[-200:])
+def nf_ramdead(): s=Nf('nf_ramdead','ramdead'); check('no flash version: no ram',s.until(b'ram test failed, check',20),s)
+def nf_swd(): s=Nf('nf_swd'); r=subprocess.run([sys.executable,'tools/load.py',s.port,'swd'],capture_output=True,text=True,timeout=30); check('no flash version: swd mode','SWD mode' in r.stdout,s)
+def nf_again():
+    s=Nf('nf_again'); s.until(b'LOADER to ram',10); p=subprocess.Popen([sys.executable,'tools/load.py',s.port,'load-only'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT); time.sleep(4); part=p.poll() is None; p.kill()
+    r=loader(s,100); check('no flash version: load.py stopped halfway, then again',part and 'checksum ok' in r.stdout and s.until(b'Linux version',60),s,(r.stdout+r.stderr).strip()[-60:])
+def nf_empty():
+    import zlib; s=Nf('nf_empty'); a=s.until(b'LOADER to ram',10); b=b'G'+bytes(4); s.say(b'\xa5\x5a'+b+zlib.crc32(b).to_bytes(4,'little')); c=s.until(b'no linux in the ram',10); r=loader(s,100)
+    check('no flash version: booted with nothing sent, then load.py',a and c and 'checksum ok' in r.stdout,s,(r.stdout+r.stderr).strip()[-60:])
+todo=sys.argv[1:] or ['noflash','ramdead','damaged','swd','restart','cut','blank_load_boot','noise','badpage','garbage','ramslow','paste','bigpaste','typing','nf_boot','nf_noise','nf_ramslow','nf_ramdead','nf_swd','nf_again','nf_empty']
 th=[threading.Thread(target=globals()[n]) for n in todo]; [t.start() for t in th]; [t.join() for t in th]; print(sum(R.values()),'of',len(todo),'passed')

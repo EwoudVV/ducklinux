@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """needs a 3.3 V usb serial adapter
-  load.py PORT         writes build/linux.img to the flash and boots it
+  load.py PORT         writes build/linux.img to the flash and boots it. without a flash chip it goes to the RAM
   load.py PORT term    opens the console. ctrl-] exits, ctrl-\\ reboots the board
   load.py PORT swd     keeps the pads in SWD mode"""
 import os, select, struct, sys, termios, time, tty, zlib
@@ -29,15 +29,16 @@ class Port:
         return out
 
 def knock(p):
-    print('power cycle the board now', flush=True)
-    seen = b''; end = time.time() + 120
+    seen = b''; end = time.time() + 120; tell = time.time() + 1.5
     p.write(b'\x1c')     # restarts it if linux is running
     while time.time() < end:
+        if tell and time.time() > tell: print('power cycle the board now', flush=True); tell = 0
         p.write(b'L'); seen += p.read(64, .05)
         i = seen.find(b'LOADER ')
         if i >= 0:
             seen += p.read(16, .3); flash = seen[i + 7:i + 13].decode('ascii', 'replace')
-            while p.read(64, .2): pass
+            quiet = time.time() + 1
+            while time.time() < quiet and p.read(64, .2): pass
             return flash
     raise SystemExit('no answer, check TX, RX and GND')
 
@@ -52,14 +53,14 @@ def ask(p, cmd, number, data=b'', wait=2, n=1, good=b'K'):
         if cmd == b'V' and len(r) == n or r == good: return r
         if r != b'N': time.sleep(.6)
         p.read(4096, .02)
-    raise SystemExit(f'\n{cmd.decode()} {number:#x} failed ({r}), check the ' + ('flash' if r == b'F' else 'serial') + ' wiring')
+    raise SystemExit(f'\n{cmd.decode()} {number:#x} failed ({r}), check the ' + ('flash or RAM' if r == b'F' else 'serial') + ' wiring')
 
 def load(p, img):
-    flash = knock(p); print('flash id', flash)
+    flash = knock(p); ram = flash == 'to ram'; print('no flash version, sending linux to the RAM' if ram else 'flash id ' + flash)
     if flash in ('000000', 'ffffff'): raise SystemExit('no answer from the flash, check the wiring')
-    if flash[4:6] < '14' or flash[4:6] > '1f': raise SystemExit('the flash has to be at least 1 MB')
+    if not ram and (flash[4:6] < '14' or flash[4:6] > '1f'): raise SystemExit('the flash has to be at least 1 MB')
     img += b'\xff' * (-len(img) % 256); assert len(img) <= 1 << 20
-    print('erasing', flush=True); ask(p, b'E', len(img), wait=60)
+    if not ram: print('erasing', flush=True); ask(p, b'E', len(img), wait=60)
     t = time.time()
     for a in range(0, len(img), 256):
         ask(p, b'W', a, img[a:a + 256])

@@ -59,6 +59,26 @@ back:
 
 ![schematic](images/schematic.png)
 
+## no flash version
+
+there's a second board in `noflash/` without the flash chip. it's 3.4 x 2.2 mm, with the RAM chip on the front and everything else on the back
+
+![no flash front](images/noflash-front.png)
+
+![no flash back](images/noflash-back.png)
+
+linux has to be sent over serial every time it turns on. in the simulator that takes about 1.5 minutes, and then a bit over 4 minutes to boot
+
+the parts are the same, without U3 and C4. the RAM's chip select is on PC15 instead of PC14. it's smaller than JLC's 3 x 3 mm minimum, so it needs a panel
+
+front:
+
+![no flash front routing](images/noflash-routing-front.png)
+
+back:
+
+![no flash back routing](images/noflash-routing-back.png)
+
 ## breadboard
 
 the same firmware works on an STM32C011F6P6 (TSSOP20). for the RAM use an APS6404L-3SQR-SN, for the flash any 3.3 V SPI flash in SOP-8 that's at least 1 MB, like a W25Q80
@@ -77,6 +97,8 @@ the same firmware works on an STM32C011F6P6 (TSSOP20). for the RAM use an APS640
 
 put 100 nF next to each chip and 4.7 uF somewhere on the 3.3 V. SPI runs at 24 MHz, so im going to use short wires. if the RAM test fails at 24 MHz it tries again at 12.
 
+for the no flash version, leave out the flash and connect RAM CS to pin 3 (PC15) instead of pin 2
+
 ## flashing
 
 you need an ST-Link, a 3.3 V usb serial adapter (5 V breaks the RAM and flash), `arm-none-eabi-gcc`, python 3 and `xz`
@@ -90,6 +112,8 @@ python3 tools/pack.py
 1. flash `build/ducklinux.hex` with the ST-Link and STM32CubeProgrammer
 2. turn it off and connect the serial adapter instead of the ST-Link
 3. run `python3 tools/load.py PORT` and turn it on when it says so. this writes linux to the SPI flash over serial, about 1.5 minutes
+
+for the no flash version, use `make NOFLASH=1` and flash `build/ducklinux-noflash.hex`. `load.py` works the same, but you have to run it again every time the board turns on or reboots
 
 other commands:
 
@@ -105,6 +129,8 @@ if something doesn't work it prints `STOP:` and the reason over serial
 I couldn't find a simulator for the STM32C011, so there's one in `firmware/sim`. it simulates the cpu, SPI, serial, the RAM and the flash, and prints an error if the firmware does something the datasheets don't allow
 
 ```
+make
+make NOFLASH=1
 make sim
 python3 sim/tests.py
 ```
@@ -114,6 +140,7 @@ this boots linux in it, and also tests things like a disconnected flash, broken 
 ## files
 
 - `ducklinux.kicad_pro`: KiCad 10 project
+- `noflash`: KiCad project for the no flash version
 - `ducklinux.kicad_sym`, `ducklinux.pretty`, `3d`: symbols, footprints and 3D models
 - `firmware/src`: STM32 firmware
 - `firmware/tools`: `pack.py` makes the linux image, `load.py` writes it to the flash

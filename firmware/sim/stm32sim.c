@@ -13,7 +13,7 @@
 #include <signal.h>
 #define HZ 48000000ull
 static uint64_t cyc; static uint8_t rom[32768], sram[6144], psr[8 << 20], nor[1 << 20]; static int fdi = 0, fdo = 1, quiet;
-static const char *norfile; static int o_nopinmux, o_ramdead, o_noflash, o_ramslow, o_noise, o_dirty; static uint64_t o_cut;
+static const char *norfile; static int o_nopinmux, o_ramdead, o_noflash, o_ramslow, o_noise, o_dirty, ram_cs = 14; static uint64_t o_cut;
 static uint32_t r[16], ps_n, ps_z, ps_c, ps_v, primask, ipsr; static uint64_t instret; static int warned; static uint32_t lowsp = ~0u;
 static void warn(const char *f, long a, long b) { if (warned++ < 25) { fprintf(stderr, "\nRULE BROKEN at %.6f s, pc %08x: ", cyc / (double)HZ, r[15]); fprintf(stderr, f, a, b); fputc('\n', stderr); } }
 static void die(const char *f, long a) { fprintf(stderr, "\nSIM STOP at %.6f s pc %08x lr %08x: ", cyc / (double)HZ, r[15], r[14]); fprintf(stderr, f, a); fputc('\n', stderr); exit(3); }
@@ -104,7 +104,7 @@ static void spi_push(int b) { if (!(cr1 & 64)) warn("SPI used while off", 0, 0);
 static int spi_pop(void) { if (!rn) { warn("SPI read with nothing there", 0, 0); return 0; } int v = rq[0]; memmove(rq, rq + 1, 3); rn--; return v; }
 static void cs_sync(void)
 {
-	int p = !cs_level(2, 14), f = !cs_level(1, 6);
+	int p = !cs_level(2, ram_cs), f = !cs_level(1, 6);
 	if ((p != P.sel || f != F.sel) && (shifting || tn)) warn("chip select changed in the middle of a transfer", 0, 0);
 	if (p != P.sel) p_sel(p); if (f != F.sel) f_sel(f);
 }
@@ -293,7 +293,7 @@ int main(int c, char **v)
 {
 	signal(SIGTERM, quit); signal(SIGUSR1, now); signal(SIGINT, quit);
 	int i = 1, pty = 0; setvbuf(stderr, 0, _IONBF, 0);
-	for (; i < c && v[i][0] == '-'; i++) { if (v[i][1] == 'p') pty = 1; if (v[i][1] == 'q') quiet = 1; if (v[i][1] == 's') { char *o = v[++i]; o_ramdead |= !strcmp(o, "ramdead"); o_noflash |= !strcmp(o, "noflash"); o_ramslow |= !strcmp(o, "ramslow"); o_noise |= !strcmp(o, "noise"); o_dirty |= !strcmp(o, "badpage"); if (!strncmp(o, "cut=", 4)) o_cut = (uint64_t)(atof(o + 4) * (double)HZ); } }
+	for (; i < c && v[i][0] == '-'; i++) { if (v[i][1] == 'p') pty = 1; if (v[i][1] == 'q') quiet = 1; if (v[i][1] == 's') { char *o = v[++i]; o_ramdead |= !strcmp(o, "ramdead"); o_noflash |= !strcmp(o, "noflash"); o_ramslow |= !strcmp(o, "ramslow"); o_noise |= !strcmp(o, "noise"); o_dirty |= !strcmp(o, "badpage"); if (!strcmp(o, "noflashboard")) { o_noflash = 1; ram_cs = 15; } if (!strncmp(o, "cut=", 4)) o_cut = (uint64_t)(atof(o + 4) * (double)HZ); } }
 	FILE *f = fopen(v[i], "rb"); if (!f) return 1; memset(rom, 0xff, sizeof rom); size_t n = fread(rom, 1, sizeof rom, f); fclose(f);
 	norfile = v[i + 1]; memset(nor, 0xff, sizeof nor); if ((f = fopen(norfile, "rb"))) { n = fread(nor, 1, sizeof nor, f); fclose(f); }
 	for (uint32_t k = 0; k < sizeof psr; k++) psr[k] = (uint8_t)(rand() >> 7); for (uint32_t k = 0; k < sizeof sram; k++) sram[k] = (uint8_t)rand();

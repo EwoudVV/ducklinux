@@ -1,5 +1,6 @@
 // ducklinux, the hardware side. the risc-v computer is in vm.c
 // SCK PA5, MISO PA11, MOSI PA7, RAM select PC14, flash select PB6
+// NOFLASH is for the board without a flash chip: RAM select is PC15 and linux comes over serial every time
 // PA14 is SWCLK and then serial TX, PA13 is SWDIO and then serial RX
 #include "stm32c011.h"
 #include "vm.h"
@@ -11,6 +12,14 @@
 #define DTB_ADDR    0x2c0000u   // linux runs out of memory if this is at the top of RAM
 #define MAGIC       0x31584c44u // "DLX1"
 #define KEY_REBOOT  0x1c        // the ctrl-backslash key
+
+#ifdef NOFLASH
+#define STORE "in the ram"
+#define RAM_ID "ram id "
+#else
+#define STORE "on the flash"
+#define RAM_ID ", ram id "
+#endif
 
 struct header { uint32_t magic, packed, kernel, dtb, crc_packed, crc_kernel, spare[2]; };
 
@@ -70,7 +79,13 @@ static void line(const char *s) { str(s); str("\r\n"); }
 
 // SPI
 struct chip { uint32_t port, on, off; };
+#ifdef NOFLASH
+#define RAM_PIN 15
+static const struct chip RAM = { GPIOC, 1u << 31, 1u << 15 };
+#else
+#define RAM_PIN 14
 static const struct chip RAM = { GPIOC, 1u << 30, 1u << 14 }, ROM = { GPIOB, 1u << 22, 1u << 6 };   // PC14 and PB6
+#endif
 #define ON(c)  (BSRR((c).port) = (c).on)
 #define OFF(c) (BSRR((c).port) = (c).off)
 #define WAIT() while (!(SPI1_SR & 1)) ;
@@ -113,7 +128,12 @@ void psram_write(uint32_t a, const void *s, uint32_t n)
 	const uint8_t *p = s; uint32_t k = slow_ram ? 4 : 16;
 	for (; n; n -= k, a += k, p += k) { irq_off(); if (k == 16) spi_write(RAM, 0x02, a, (const uint16_t *)p, 16); else spi_write(RAM, 0x02, a, (const uint16_t *)p, 4); irq_on(); }
 }
+#ifdef NOFLASH
+#define IMAGE 0x500000u                              // the packed linux waits here in RAM until it's unpacked
+void flash_read(uint32_t a, void *d, uint32_t n) { psram_read(IMAGE + a, d, n); }
+#else
 void flash_read(uint32_t a, void *d, uint32_t n) { spi_read(ROM, 0x03, a, d, n); }
+#endif
 
 static void spi_speed(int slow)
 {
@@ -124,6 +144,10 @@ static void spi_speed(int slow)
 }
 
 // flash chip
+#ifdef NOFLASH
+static int flash_erase64(uint32_t a) { return 0; }
+static int flash_page(uint32_t a, const uint8_t *d) { psram_write(IMAGE + a, d, 256); return 0; }
+#else
 static void flash_cmd(uint32_t c) { ON(ROM); spi_cmd(c); OFF(ROM); }
 static uint32_t flash_id(void)
 {
@@ -147,6 +171,7 @@ static int flash_page(uint32_t a, const uint8_t *d)
 {
 	flash_cmd(0x06); spi_write(ROM, 0x02, a, (const uint16_t *)d, 256); return flash_wait(100);
 }
+#endif
 static uint32_t flash_crc(uint32_t a, uint32_t n)
 {
 	uint32_t b[8], c = ~0u;
@@ -193,7 +218,7 @@ static int ram_soak(void)                            // 64 KB of random data
 //   E len   erase
 //   W addr  write a page
 //   V len   get the checksum
-//   G       restart
+//   G       restart, or boot if there's no flash
 //   S       back to programming mode
 // replies: K ok, F flash error, N wrong crc
 static int get(uint8_t *d, uint32_t n)               // gives up after half a second
@@ -207,12 +232,23 @@ static int get(uint8_t *d, uint32_t n)               // gives up after half a se
 }
 static uint32_t w32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static void swd_pins(void) { MODER(GPIOA) |= 0xau << 26; AFRH(GPIOA) &= ~(0xffu << 20); }
-__attribute__((noreturn)) static void loader(void)
+#ifndef NOFLASH
+__attribute__((noreturn))
+#endif
+static void loader(void)
 {
 	uint8_t *b = vm_scratch(); uint32_t *check = (uint32_t *)(b + 512);   // the letter goes in b[3] so the rest is aligned
+#ifdef NOFLASH
+	int left = 0;                                    // ms until it asks for linux again
+#else
 	str("\r\nLOADER "); hex(flash_id(), 6); line("");
+#endif
 	for (uint8_t last = 0, c = 0; ; last = c) {
+#ifdef NOFLASH
+		while (!rx_ready()) { if (left-- == 0) { line("LOADER to ram, run load.py"); left = 1000; } ms(1); }
+#else
 		while (!rx_ready()) ;
+#endif
 		c = rx();
 		if (last != 0xa5 || c != 0x5a) continue;
 		if (get(b + 3, 5)) { con_put('N'); continue; }
@@ -221,6 +257,9 @@ __attribute__((noreturn)) static void loader(void)
 		if (get(b + 3 + n, 4)) { con_put('N'); continue; }
 		for (uint32_t i = 0; i < n; i++) s = crc_step(s, b[3 + i]);
 		if (~s != w32(b + 3 + n)) { con_put('N'); continue; }
+#ifdef NOFLASH
+		left = 3000;
+#endif
 		switch (b[3]) {
 		case 'E':
 			for (uint32_t a = 0; a < v && a < (1u << 20) && !bad; a += 65536) bad = (uint32_t)flash_erase64(a);
@@ -232,18 +271,27 @@ __attribute__((noreturn)) static void loader(void)
 			for (uint32_t i = 0; i < 256; i++) bad |= ((uint8_t *)check)[i] ^ b[8 + i];
 			con_put(bad ? 'F' : 'K'); break;
 		case 'V': hex(flash_crc(0, v), 8); break;
+#ifdef NOFLASH
+		case 'G': return;                                // boots it, a restart would lose it
+#else
 		case 'G': reboot();
+#endif
 		case 'S':
 			line("SWD mode"); while (!(USART2_ISR & (1u << 6))) ;
 			irq_off(); swd_pins(); for (;;) ;
 		}
 	}
 }
+#ifdef NOFLASH
+#define AGAIN reboot
+#else
+#define AGAIN loader
+#endif
 __attribute__((noreturn)) static void stop(const char *why)   // prints the error forever
 {
 	for (;;) {
 		str("STOP: "); line(why);
-		for (int i = 0; i < 30; i++) { ms(100); while (rx_ready()) { uint8_t c = rx(); if (c == 'L') loader(); if (c == KEY_REBOOT) reboot(); } }
+		for (int i = 0; i < 30; i++) { ms(100); while (rx_ready()) { uint8_t c = rx(); if (c == 'L') AGAIN(); if (c == KEY_REBOOT) reboot(); } }
 	}
 }
 
@@ -256,9 +304,14 @@ static void hardware(void)
 	RCC_IOPENR |= 7; RCC_APBENR1 |= 1u << 17; RCC_APBENR2 |= 1u | 1u << 12; (void)RCC_APBENR2;
 	// multiple pins are on the same ball, this selects PA5, PA7 and PA11. the default for SCK's ball is PA3
 	SYSCFG_CFGR3 = 2u << 10 | 0u << 8 | 1u << 4;
-	OFF(RAM); OFF(ROM);
-	MODER(GPIOC) = (MODER(GPIOC) & ~(3u << 28)) | 1u << 28; OSPEEDR(GPIOC) |= 2u << 28;
+	OFF(RAM);
+#ifndef NOFLASH
+	OFF(ROM);
+#endif
+	MODER(GPIOC) = (MODER(GPIOC) & ~(3u << RAM_PIN * 2)) | 1u << RAM_PIN * 2; OSPEEDR(GPIOC) |= 2u << RAM_PIN * 2;
+#ifndef NOFLASH
 	MODER(GPIOB) = (MODER(GPIOB) & ~(3u << 12)) | 1u << 12; OSPEEDR(GPIOB) |= 2u << 12;
+#endif
 	AFRL(GPIOA) &= ~(0xfu << 20 | 0xfu << 28); AFRH(GPIOA) &= ~(0xfu << 12);          // SPI1
 	OSPEEDR(GPIOA) |= 3u << 10 | 3u << 14;
 	PUPDR(GPIOA) = (PUPDR(GPIOA) & ~(3u << 22)) | 2u << 22;                           // pull-down on MISO
@@ -279,20 +332,27 @@ int main(void)
 	hardware();
 	ms(SWD_MS);
 	serial(); ms(2);
+#ifdef NOFLASH
+	str("\r\n\r\nducklinux, no flash version\r\n");
+#else
 	str("\r\n\r\nducklinux, press L for the loader\r\n");
 	for (int i = 0; i < KEY_MS / 10; i++) { ms(10); while (rx_ready()) if (rx() == 'L') loader(); }
 
 	flash_cmd(0xab); ms(1);                          // wake up the flash
 	id = flash_id(); str("flash id "); hex(id, 6);
 	if (id == 0 || id == 0xffffff) { line(""); stop("no answer from the flash, check the wiring"); }
-	ram_start(); id = ram_id(); str(", ram id "); hex(id & 0xff, 2); hex(id >> 8 & 0xff, 2); line("");
+#endif
+	ram_start(); id = ram_id(); str(RAM_ID); hex(id & 0xff, 2); hex(id >> 8 & 0xff, 2); line("");
 	if (!ram_test() || !ram_soak()) {
 		line("ram test failed at 24 MHz, trying 12 MHz"); spi_speed(1); ram_start();
 		if (!ram_test() || !ram_soak()) stop("ram test failed, check the wiring");
 	}
+#ifdef NOFLASH
+	loader();
+#endif
 	flash_read(0, &h, sizeof h);
-	if (h.magic != MAGIC || h.packed > (1u << 20) || h.kernel > DTB_ADDR || h.dtb > 4096) stop("no linux on the flash, use load.py");
-	if (flash_crc(sizeof h, h.packed + h.dtb) != h.crc_packed) stop("wrong checksum on the flash, use load.py again");
+	if (h.magic != MAGIC || h.packed > (1u << 20) || h.kernel > DTB_ADDR || h.dtb > 4096) stop("no linux " STORE ", use load.py");
+	if (flash_crc(sizeof h, h.packed + h.dtb) != h.crc_packed) stop("wrong checksum " STORE ", use load.py again");
 	line("unpacking linux (1 min)");
 	vm_reset();
 	if (vm_unlzma(sizeof h, h.kernel)) stop("unpacking failed");
