@@ -2,7 +2,9 @@
 
 a 3.6 x 3.0 mm pcb that runs linux!!
 
-![board](images/board.png)
+![front](images/front.png)
+
+![back](images/back.png)
 
 I got challenged to design the smallest board that can boot linux, and this one is mine.
 
@@ -46,6 +48,14 @@ there are no connectors, only 4 pads:
 | J4 | SWDIO, then serial RX |
 
 J3 and J4 are SWD for the first 3 seconds after power on. after that the firmware switches them to serial, 115200 baud
+
+front:
+
+![front routing](images/routing-front.png)
+
+back:
+
+![back routing](images/routing-back.png)
 
 ![schematic](images/schematic.png)
 
