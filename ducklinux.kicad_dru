@@ -1,0 +1,6 @@
+(version 1)
+
+# the wire pads are 0.05 mm from the RAM, there's no room for more
+(rule "wire pads next to the RAM"
+	(condition "A.Reference == 'U2' && B.Reference == 'J*'")
+	(constraint courtyard_clearance (min -0.1mm)))
